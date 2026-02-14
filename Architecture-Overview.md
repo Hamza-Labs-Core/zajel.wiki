@@ -16,10 +16,12 @@ graph TB
 
     subgraph "Cloudflare Edge"
         S1[Signaling Worker<br/>WebSocket Routing]
-        DO1[SignalingRoom DO<br/>Pairing & SDP Relay]
-        DO2[RelayRegistry DO<br/>Relay + Rendezvous + Chunks]
-        DO3[ServerRegistry DO<br/>VPS Bootstrap]
-        DO4[AttestationRegistry DO<br/>Device Verification]
+        subgraph "Durable Objects"
+            DO1[SignalingRoom DO<br/>Pairing & SDP Relay]
+            DO2[RelayRegistry DO<br/>Relay + Rendezvous + Chunks]
+            DO3[ServerRegistry DO<br/>VPS Bootstrap]
+            DO4[AttestationRegistry DO<br/>Device Verification]
+        end
         W1[Website<br/>Cloudflare Pages]
     end
 
@@ -67,27 +69,37 @@ zajel/
 ```mermaid
 graph TD
     subgraph "Features"
-        CHAT[Chat]
-        CONN[Connection & Pairing]
-        CONTACT[Contacts]
-        HOME[Home & Navigation]
-        CALL[Call / VoIP]
-        CHAN[Channels]
-        GRP[Groups]
-        SET[Settings]
-        OB[Onboarding]
-        HELP[Help]
-        ATT[Attestation]
+        subgraph "Communication"
+            CHAT[Chat]
+            CHAN[Channels]
+            GRP[Groups]
+            CALL[Call / VoIP]
+        end
+        subgraph "Management"
+            CONN[Connection & Pairing]
+            CONTACT[Contacts]
+            HOME[Home & Navigation]
+        end
+        subgraph "System"
+            SET[Settings]
+            OB[Onboarding]
+            HELP[Help]
+            ATT[Attestation]
+        end
     end
 
     subgraph "Core Services"
-        CRYPTO[Crypto Service<br/>X25519 + ChaCha20]
-        NET[Network Layer<br/>WebRTC + Signaling]
-        STORE[Storage Layer<br/>SQLite + SecureStorage]
-        MEDIA[Media Service<br/>Audio + Video]
-        NOTIF[Notifications]
-        LOG[Logger]
-        PROTO[Message Protocol]
+        subgraph "Security & Network"
+            CRYPTO[Crypto Service<br/>X25519 + ChaCha20]
+            NET[Network Layer<br/>WebRTC + Signaling]
+            PROTO[Message Protocol]
+        end
+        subgraph "Data & Media"
+            STORE[Storage Layer<br/>SQLite + SecureStorage]
+            MEDIA[Media Service<br/>Audio + Video]
+            NOTIF[Notifications]
+            LOG[Logger]
+        end
     end
 
     CHAT --> CRYPTO

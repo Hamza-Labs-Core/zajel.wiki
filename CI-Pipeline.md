@@ -21,25 +21,33 @@ graph TD
 
     P2 --> P3
 
-    subgraph "Phase 3: Build & Deploy (parallel)"
-        P3A["Build Android"]
-        P3I["Build iOS"]
-        P3L["Build Linux"]
-        P3M["Build macOS"]
-        P3W["Build Windows"]
-        P3WEB["Build Web"]
-        P3CF["Deploy CF Signaling"]
-        P3CFA["Deploy CF Admin"]
-        P3CFW["Deploy CF Website"]
+    subgraph "Phase 3: Build & Deploy"
+        subgraph "Builds"
+            P3A["Build Android"]
+            P3I["Build iOS"]
+            P3L["Build Linux"]
+        end
+        subgraph "More Builds"
+            P3M["Build macOS"]
+            P3W["Build Windows"]
+            P3WEB["Build Web"]
+        end
+        subgraph "Deploys"
+            P3CF["Deploy CF Signaling"]
+            P3CFA["Deploy CF Admin"]
+            P3CFW["Deploy CF Website"]
+        end
     end
-    P3 --> P3A & P3I & P3L & P3M & P3W & P3WEB & P3CF & P3CFA & P3CFW
+    P3 --> P3A & P3I & P3L
+    P3 --> P3M & P3W & P3WEB
+    P3 --> P3CF & P3CFA & P3CFW
 
     P3A & P3I & P3L & P3M & P3W & P3WEB & P3CF & P3CFA & P3CFW --> GATE3["Phase 3 Gate"]
 
     GATE3 --> P4["Phase 4: Create GitHub Pre-release"]
 
     P1 --> P5
-    subgraph "Phase 5: E2E Tests (parallel)"
+    subgraph "Phase 5: E2E Tests"
         P5A["E2E Android<br/>(Appium + emulator)"]
         P5L["E2E Linux<br/>(Shelf HTTP + Xvfb)"]
         P5W["E2E Windows<br/>(Headless client)"]

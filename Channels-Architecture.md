@@ -7,41 +7,37 @@ Channels are one-to-many broadcast feeds where an owner publishes signed and enc
 ## Channel Content Flow
 
 ```mermaid
-graph LR
+graph TB
     subgraph "Owner"
-        O_WRITE[Write Message]
-        O_CHUNK[Split into 64KB Chunks]
-        O_ENC[Encrypt with<br/>ChaCha20-Poly1305<br/>HKDF-derived key]
-        O_SIGN[Sign with<br/>Ed25519 private key]
+        O_WRITE[Write Message] --> O_CHUNK[Split into 64KB Chunks]
+        O_CHUNK --> O_ENC[Encrypt with<br/>ChaCha20-Poly1305<br/>HKDF-derived key]
+        O_ENC --> O_SIGN[Sign with<br/>Ed25519 private key]
     end
+
+    O_SIGN --> R_ANNOUNCE
 
     subgraph "Relay Server"
-        R_INDEX[Chunk Index<br/>Source tracking + Cache]
-        R_ANNOUNCE[Announcement Handler]
-        R_REQUEST[Request Handler]
+        R_ANNOUNCE[Announcement Handler] --> R_INDEX[Chunk Index<br/>Source tracking + Cache]
+        R_REQUEST[Request Handler] --> R_INDEX
     end
 
-    subgraph "Subscriber A"
-        A_REQ[Request Chunks]
-        A_VERIFY[5-Step Verification]
-        A_DEC[Decrypt + Reassemble]
+    subgraph "Subscribers"
+        subgraph "Subscriber A"
+            A_REQ[Request Chunks]
+            A_VERIFY[5-Step Verification]
+            A_DEC[Decrypt + Reassemble]
+        end
+        subgraph "Subscriber B (Swarm Seed)"
+            B_ANNOUNCE[Announce Held Chunks]
+            B_PUSH[Push Chunk Data]
+        end
     end
 
-    subgraph "Subscriber B (Swarm Seed)"
-        B_ANNOUNCE[Announce Held Chunks]
-        B_PUSH[Push Chunk Data]
-    end
-
-    O_WRITE --> O_CHUNK --> O_ENC --> O_SIGN
-    O_SIGN --> R_ANNOUNCE
-    R_ANNOUNCE --> R_INDEX
     A_REQ --> R_REQUEST
-    R_REQUEST --> R_INDEX
     R_INDEX -->|"Cache hit"| A_REQ
     R_INDEX -->|"Cache miss"| B_PUSH
     B_ANNOUNCE --> R_INDEX
     B_PUSH --> R_INDEX
-    R_INDEX --> A_REQ
     A_REQ --> A_VERIFY --> A_DEC
 ```
 

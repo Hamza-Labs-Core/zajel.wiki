@@ -20,11 +20,16 @@ There is no central user registry, no identity provider, and no way to look up a
 ## Data Flow: What Each Party Sees
 
 ```mermaid
-graph LR
+graph TB
     subgraph "Sender Device"
-        S_MSG[Plaintext Message]
-        S_ENC[Encrypt with<br/>ChaCha20-Poly1305]
-        S_KEY[Session Key<br/>from ECDH + HKDF]
+        S_KEY[Session Key<br/>from ECDH + HKDF] --> S_ENC
+        S_MSG[Plaintext Message] --> S_ENC[Encrypt with<br/>ChaCha20-Poly1305]
+    end
+
+    S_ENC --> NET
+
+    subgraph "Network"
+        NET[WebRTC P2P<br/>DTLS encrypted<br/>+ app-layer E2E]
     end
 
     subgraph "Signaling Server"
@@ -32,24 +37,14 @@ graph LR
         SRV_NO[Cannot see: message content,<br/>user identity, social graph,<br/>display names, keys]
     end
 
-    subgraph "Network"
-        NET[WebRTC P2P<br/>DTLS encrypted<br/>+ app-layer E2E]
-    end
+    SRV_SIG -.- NET
+
+    NET --> R_DEC
 
     subgraph "Recipient Device"
-        R_DEC[Decrypt with<br/>ChaCha20-Poly1305]
-        R_MSG[Plaintext Message]
-        R_KEY[Session Key<br/>from ECDH + HKDF]
+        R_KEY[Session Key<br/>from ECDH + HKDF] --> R_DEC
+        R_DEC[Decrypt with<br/>ChaCha20-Poly1305] --> R_MSG[Plaintext Message]
     end
-
-    S_MSG --> S_ENC
-    S_KEY --> S_ENC
-    S_ENC --> NET
-    NET --> R_DEC
-    R_KEY --> R_DEC
-    R_DEC --> R_MSG
-
-    SRV_SIG -.- NET
 ```
 
 ---

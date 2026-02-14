@@ -6,32 +6,44 @@ The Zajel headless client is a pure-Python implementation of the Zajel P2P proto
 
 ```mermaid
 graph TB
+    subgraph "CLI Layer (cli/)"
+        CLI["zajel-cli<br/>(client.py)"]
+        DAEMON["zajel-daemon<br/>(daemon.py)"]
+        CLIPROTO["Protocol<br/>(protocol.py)"]
+        SER["Serializers<br/>(serializers.py)"]
+        CLI -->|"UNIX socket"| DAEMON
+        DAEMON --> CLIPROTO
+        DAEMON --> SER
+    end
+
     subgraph "ZajelHeadlessClient (client.py)"
         API["High-Level API<br/>connect, pair_with, send_text,<br/>create_channel, create_group, etc."]
     end
 
-    subgraph "Core Services"
-        SIG["SignalingClient<br/>(signaling.py)<br/>WebSocket + pairing protocol"]
-        WEBRTC["WebRTCService<br/>(webrtc.py)<br/>aiortc peer connections"]
-        CRYPTO["CryptoService<br/>(crypto.py)<br/>X25519 + ChaCha20-Poly1305"]
-        PROTO["Protocol<br/>(protocol.py)<br/>Message framing"]
+    DAEMON --> API
+
+    subgraph "Services"
+        subgraph "Core"
+            SIG["SignalingClient<br/>(signaling.py)"]
+            WEBRTC["WebRTCService<br/>(webrtc.py)"]
+            CRYPTO["CryptoService<br/>(crypto.py)"]
+            PROTO["Protocol<br/>(protocol.py)"]
+        end
+        subgraph "Features"
+            CHAN["ChannelCrypto<br/>(channels.py)"]
+            GRP["GroupCrypto<br/>(groups.py)"]
+            FT["FileTransfer<br/>(file_transfer.py)"]
+            MEDIA["Media Sources<br/>(media/)"]
+        end
     end
 
-    subgraph "Feature Services"
-        CHAN["ChannelCryptoService<br/>(channels.py)<br/>Ed25519 + HKDF + ChaCha20"]
-        GRP["GroupCryptoService<br/>(groups.py)<br/>Sender key encryption"]
-        FT["FileTransferService<br/>(file_transfer.py)<br/>Chunked file transfer"]
-        MEDIA["Media Sources<br/>(media/)<br/>Audio/video for calls"]
-    end
-
-    subgraph "Storage"
-        PS["PeerStorage<br/>(peer_storage.py)<br/>SQLite peer persistence"]
-        CS["ChannelStorage<br/>(channels.py)<br/>In-memory channel state"]
-        GS["GroupStorage<br/>(groups.py)<br/>In-memory group state"]
-    end
-
-    subgraph "Events"
-        EE["EventEmitter<br/>(hooks.py)<br/>Hook system for events"]
+    subgraph "State"
+        subgraph "Storage"
+            PS["PeerStorage<br/>(peer_storage.py)"]
+            CS["ChannelStorage<br/>(channels.py)"]
+            GS["GroupStorage<br/>(groups.py)"]
+        end
+        EE["EventEmitter<br/>(hooks.py)"]
     end
 
     API --> SIG
@@ -49,6 +61,18 @@ graph TB
 ```
 
 ## Module Reference
+
+### `cli/` - CLI Layer
+
+Daemon + client CLI for driving the headless client from shell scripts and CI:
+
+- `daemon.py` -- Starts `ZajelHeadlessClient`, opens UNIX socket, dispatches 24 commands
+- `client.py` -- argparse CLI with subcommands, sends JSON to daemon, prints JSON results
+- `protocol.py` -- JSON-line framing, socket path helper, `serialize_result()`
+- `serializers.py` -- Converts `ConnectedPeer`, `OwnedChannel`, `Group`, etc. to JSON-safe dicts
+- `__main__.py` -- Entry point for `python -m zajel.cli`
+
+See [CLI (Daemon + Client)](#cli-daemon--client) below for full usage.
 
 ### `client.py` - ZajelHeadlessClient (1435 lines)
 
@@ -234,6 +258,137 @@ SQLite-backed storage for paired peer information:
 
 - `StoredPeer` -- peer_id, public_key, display_name, shared_secret
 - Persists across sessions for trusted peer reconnection
+
+## CLI (Daemon + Client)
+
+The headless client includes a CLI layer for driving the client from shell scripts and CI pipelines without writing Python. It uses a **daemon + client** architecture:
+
+```
++----------+    UNIX socket     +--------------------+     WSS/WebRTC
+| zajel-cli| <---JSON-line----> | zajel-daemon       | <--------------> Signaling
+| (CLI)    |                    | (async event loop)  |                   Server
++----------+                    | ZajelHeadlessClient |
+                                +--------------------+
+```
+
+- **Transport**: UNIX domain socket (`/tmp/zajel-headless-<name>.sock`)
+- **Protocol**: JSON-line (one JSON object per line, newline-delimited)
+- **Dependencies**: stdlib only -- no new pip packages required
+
+The code lives in `packages/headless-client/zajel/cli/`:
+
+| File | Purpose |
+|------|---------|
+| `daemon.py` | Long-running process: starts `ZajelHeadlessClient`, opens UNIX socket, dispatches commands |
+| `client.py` | Thin CLI: parses args, sends JSON request to daemon, prints JSON response |
+| `protocol.py` | Shared helpers: socket path, JSON-line read/write, `serialize_result()` |
+| `serializers.py` | Converts domain dataclasses to JSON-safe dicts (excludes private keys) |
+| `__main__.py` | Entry point for `python -m zajel.cli` |
+
+### Starting the Daemon
+
+```bash
+# Via entry point (after pip install -e)
+zajel-daemon --signaling-url wss://signal.zajel.hamzalabs.dev/ws --name bob --auto-accept
+
+# Via python -m
+python -m zajel.cli daemon --signaling-url wss://signal.zajel.hamzalabs.dev/ws --name bob --auto-accept
+```
+
+The daemon prints a JSON line to stdout on startup with the pairing code and socket path:
+
+```json
+{"pairing_code": "ABC123", "socket": "/tmp/zajel-headless-bob.sock"}
+```
+
+Daemon flags:
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--signaling-url` | (required) | WebSocket URL of the signaling server |
+| `--name` | `headless` | Display name and socket name |
+| `--socket-path` | `/tmp/zajel-headless-<name>.sock` | Override socket path |
+| `--auto-accept` | off | Auto-accept incoming pair requests |
+| `--log-level` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` |
+| `--ice-servers` | none | ICE servers as a JSON array string |
+
+### CLI Command Reference
+
+All commands output JSON by default. Add `--pretty` for indented output. Use `--socket` to specify a non-default socket path.
+
+```bash
+zajel-cli [--socket PATH] [--pretty] <command> [args...]
+```
+
+| Command | Arguments | Description |
+|---------|-----------|-------------|
+| `status` | | Pairing code, name, connected peers |
+| `pair-with` | `<code>` | Pair with a peer by pairing code |
+| `wait-for-pair` | `[--timeout N]` | Wait for incoming pair request |
+| `send-text` | `--peer-id ID <text>` | Send encrypted text message |
+| `receive-message` | `[--timeout N]` | Wait for next text message |
+| `create-channel` | `<name> [--description D]` | Create a new owned channel |
+| `get-channel-invite-link` | `<channel_id>` | Get invite link for a channel |
+| `publish-channel-message` | `<channel_id> <text>` | Publish to a channel |
+| `subscribe-channel` | `<invite_link>` | Subscribe via invite link |
+| `get-subscribed-channels` | | List subscribed channels |
+| `unsubscribe-channel` | `<channel_id>` | Unsubscribe from a channel |
+| `receive-channel-content` | `[--timeout N]` | Wait for channel content |
+| `create-group` | `<name>` | Create a new group |
+| `get-groups` | | List all groups |
+| `send-group-message` | `<group_id> <text>` | Send message to a group |
+| `wait-for-group-message` | `[--timeout N]` | Wait for next group message |
+| `wait-for-group-invitation` | `[--timeout N]` | Wait for group invitation |
+| `leave-group` | `<group_id>` | Leave a group |
+| `send-file` | `--peer-id ID <path>` | Send a file to a peer |
+| `receive-file` | `[--timeout N]` | Wait for file transfer |
+| `get-peers` | | List connected peers |
+| `get-trusted-peers` | | List trusted peers from storage |
+| `block-peer` | `<peer_id>` | Block a peer |
+| `unblock-peer` | `<peer_id>` | Unblock a peer |
+| `disconnect` | | Disconnect and shut down daemon |
+
+### CI Usage Example
+
+```bash
+# Start daemon in background
+zajel-daemon --signaling-url "$SIGNALING_URL" --name bob --auto-accept &
+DAEMON_PID=$!
+sleep 3
+
+# Capture pairing code
+CODE=$(zajel-cli --socket /tmp/zajel-headless-bob.sock status | jq -r .pairing_code)
+echo "Bob's pairing code: $CODE"
+
+# After Alice pairs...
+zajel-cli --socket /tmp/zajel-headless-bob.sock wait-for-pair --timeout 60
+PEER=$(zajel-cli --socket /tmp/zajel-headless-bob.sock get-peers | jq -r '.[0].peer_id')
+
+# Test messaging
+zajel-cli --socket /tmp/zajel-headless-bob.sock send-text --peer-id "$PEER" "Hello from CLI"
+zajel-cli --socket /tmp/zajel-headless-bob.sock receive-message --timeout 10
+
+# Test channels
+CHANNEL=$(zajel-cli --socket /tmp/zajel-headless-bob.sock create-channel "Test" | jq -r .channel_id)
+LINK=$(zajel-cli --socket /tmp/zajel-headless-bob.sock get-channel-invite-link "$CHANNEL" | jq -r .invite_link)
+zajel-cli --socket /tmp/zajel-headless-bob.sock publish-channel-message "$CHANNEL" "Hello"
+
+# Test groups
+GROUP=$(zajel-cli --socket /tmp/zajel-headless-bob.sock create-group "Test Group" | jq -r .id)
+zajel-cli --socket /tmp/zajel-headless-bob.sock send-group-message "$GROUP" "Hello group"
+
+# Cleanup
+zajel-cli --socket /tmp/zajel-headless-bob.sock disconnect
+```
+
+### CLI Unit Tests
+
+```bash
+pytest packages/headless-client/tests/unit/test_cli_protocol.py -v
+pytest packages/headless-client/tests/unit/test_cli_serializers.py -v
+```
+
+Tests cover: socket path defaults, JSON-line round-trip over real UNIX sockets, unicode handling, EOF detection, `serialize_result` for all types, and all serializer functions with edge cases.
 
 ## HeadlessBob (E2E Integration)
 

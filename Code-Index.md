@@ -174,6 +174,45 @@ A developer reference mapping features to their implementation locations. All pa
 
 ---
 
+## Headless Client
+
+| Feature | Location |
+|---------|----------|
+| Client Orchestrator (30+ methods) | `packages/headless-client/zajel/client.py` |
+| Signaling Client (WebSocket) | `packages/headless-client/zajel/signaling.py` |
+| Crypto Service (X25519 + ChaCha20) | `packages/headless-client/zajel/crypto.py` |
+| Channel Support (Ed25519, chunks) | `packages/headless-client/zajel/channels.py` |
+| Group Support (sender keys) | `packages/headless-client/zajel/groups.py` |
+| File Transfer (chunked) | `packages/headless-client/zajel/file_transfer.py` |
+| WebRTC Service (aiortc) | `packages/headless-client/zajel/webrtc.py` |
+| Peer Storage (SQLite) | `packages/headless-client/zajel/peer_storage.py` |
+| Event System | `packages/headless-client/zajel/hooks.py` |
+
+### Headless Client -- CLI
+
+| Feature | Location |
+|---------|----------|
+| CLI Daemon (UNIX socket + dispatch) | `packages/headless-client/zajel/cli/daemon.py` |
+| CLI Client (argparse + socket) | `packages/headless-client/zajel/cli/client.py` |
+| Protocol (JSON-line framing) | `packages/headless-client/zajel/cli/protocol.py` |
+| Serializers (dataclass → JSON) | `packages/headless-client/zajel/cli/serializers.py` |
+| Entry Point (`python -m zajel.cli`) | `packages/headless-client/zajel/cli/__main__.py` |
+
+### Headless Client -- Tests
+
+| Suite | Location |
+|-------|----------|
+| CLI Protocol Tests | `packages/headless-client/tests/unit/test_cli_protocol.py` |
+| CLI Serializer Tests | `packages/headless-client/tests/unit/test_cli_serializers.py` |
+| Crypto Tests | `packages/headless-client/tests/unit/test_crypto.py` |
+| Channel Tests | `packages/headless-client/tests/unit/test_channels.py` |
+| Group Tests | `packages/headless-client/tests/unit/test_groups.py` |
+| Protocol Tests | `packages/headless-client/tests/unit/test_protocol.py` |
+| File Transfer Tests | `packages/headless-client/tests/unit/test_file_transfer.py` |
+| Signaling Tests | `packages/headless-client/tests/unit/test_signaling.py` |
+
+---
+
 ## Website
 
 | Feature | Location |

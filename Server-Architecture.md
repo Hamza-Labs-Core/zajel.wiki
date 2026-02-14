@@ -8,15 +8,21 @@ The Zajel server runs on Cloudflare Workers with Durable Objects for stateful co
 
 ```mermaid
 graph TD
-    subgraph "Cloudflare Worker (Fetch Handler)"
+    subgraph "Cloudflare Worker"
         FH[Request Dispatcher<br/>Routes HTTP and WebSocket requests]
     end
 
     subgraph "Durable Objects"
-        DO1[SignalingRoom DO<br/>WebRTC SDP/ICE relay<br/>Pairing code routing]
-        DO2[RelayRegistry DO<br/>Relay management<br/>Rendezvous system<br/>Chunk distribution<br/>WebSocket handler]
-        DO3[ServerRegistry DO<br/>VPS server list<br/>Bootstrap endpoint]
-        DO4[AttestationRegistry DO<br/>Device verification<br/>Binary attestation<br/>Version policy]
+        subgraph "Signaling"
+            DO1[SignalingRoom DO<br/>WebRTC SDP/ICE relay<br/>Pairing code routing]
+        end
+        subgraph "Relay & Data"
+            DO2[RelayRegistry DO<br/>Relay management<br/>Rendezvous system<br/>Chunk distribution]
+        end
+        subgraph "Registry"
+            DO3[ServerRegistry DO<br/>VPS server list<br/>Bootstrap endpoint]
+            DO4[AttestationRegistry DO<br/>Device verification<br/>Binary attestation]
+        end
     end
 
     FH -->|"/signal/*"| DO1
@@ -25,10 +31,14 @@ graph TD
     FH -->|"/attest/*"| DO4
 
     subgraph "Inside RelayRegistry DO"
-        RR[RelayRegistry<br/>Peer capacity tracking]
-        RV[RendezvousRegistry<br/>Meeting points + dead drops]
-        CI[ChunkIndex<br/>Source tracking + cache]
-        WH[WebSocketHandler<br/>Message routing]
+        subgraph "Peer Management"
+            RR[RelayRegistry<br/>Peer capacity tracking]
+            RV[RendezvousRegistry<br/>Meeting points + dead drops]
+        end
+        subgraph "Content & Routing"
+            CI[ChunkIndex<br/>Source tracking + cache]
+            WH[WebSocketHandler<br/>Message routing]
+        end
     end
 
     DO2 --> RR

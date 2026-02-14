@@ -26,21 +26,23 @@ graph TB
 ## Test Infrastructure Overview
 
 ```mermaid
-graph LR
-    subgraph "Flutter App"
-        FU["Unit Tests<br/>(Dart)"]
-        FW["Widget Tests<br/>(Dart)"]
-        FI["Integration Tests<br/>(Dart, local only)"]
-    end
+graph TB
+    subgraph "Component Tests"
+        subgraph "Flutter App"
+            FU["Unit Tests<br/>(Dart)"]
+            FW["Widget Tests<br/>(Dart)"]
+            FI["Integration Tests<br/>(Dart, local only)"]
+        end
 
-    subgraph "Server"
-        CF["CF Workers Tests<br/>(Vitest)"]
-        VPS["VPS Server Tests<br/>(Vitest, sharded)"]
-    end
+        subgraph "Server"
+            CF["CF Workers Tests<br/>(Vitest)"]
+            VPS["VPS Server Tests<br/>(Vitest, sharded)"]
+        end
 
-    subgraph "Web Client"
-        WU["Unit Tests<br/>(Vitest)"]
-        WE["Playwright E2E<br/>(Chromium, sharded)"]
+        subgraph "Web Client"
+            WU["Unit Tests<br/>(Vitest)"]
+            WE["Playwright E2E<br/>(Chromium, sharded)"]
+        end
     end
 
     subgraph "Cross-Component"
