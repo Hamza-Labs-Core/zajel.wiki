@@ -60,6 +60,7 @@ e2e-tests/
     android_helper.py    # AppHelper (952 lines) - full UI automation via Appium
     linux_config.py      # APP_PATH, DATA_DIR_1/2, SIGNALING_URL
     linux_helper.py      # LinuxAppHelper - Shelf HTTP based automation
+    linux_a11y_helper.py # LinuxDesktopHelper - hybrid Shelf + pyautogui (real cursor/keyboard)
     shelf_client.py      # HTTP client for embedded Shelf server
     windows_config.py    # Windows-specific config
     windows_helper.py    # WindowsAppHelper
@@ -130,18 +131,16 @@ The central fixtures are defined in `e2e-tests/conftest.py`:
 - Captures screenshots and page source XML on failure
 - Supports up to 3 simultaneous emulators (alice, bob, charlie)
 
-### Linux (`LinuxAppHelper`)
+### Linux (`LinuxAppHelper` / `LinuxDesktopHelper`)
 
-- Communicates with the Flutter app's embedded Shelf HTTP server (port 9000-9020)
-- Shelf server is started by `integration_test/appium_test.dart` entry point
-- Bypasses AT-SPI entirely -- works in headless Xvfb environments
-- Supports two instances via separate data directories (`DATA_DIR_1`, `DATA_DIR_2`)
-- Three launch modes: pre-launched (env `ZAJEL_SHELF_PORT`), binary (pre-built executable), flutter-test (fallback)
+- **LinuxAppHelper**: Communicates with the Flutter app's embedded Shelf HTTP server (port 9000-9020). Bypasses AT-SPI entirely -- works in headless Xvfb environments. Supports two instances via separate data directories. Three launch modes: pre-launched (env `ZAJEL_SHELF_PORT`), binary, flutter-test (fallback).
+- **LinuxDesktopHelper** (`linux_a11y_helper.py`): Hybrid Shelf HTTP + pyautogui helper for real desktop E2E tests. Uses `pyautogui.write()` for keyboard text input and `pyautogui.moveTo()` + `pyautogui.click()` for real cursor clicks on Flutter's window. Falls back to Shelf-based interaction when cursor mode is unavailable.
 
 ### Windows (`WindowsAppHelper`)
 
-- Currently limited to headless client tests (signaling protocol)
-- No app automation in CI yet
+- Uses `pywinauto` for UIA-based element finding and interaction on the Flutter desktop window
+- Detects home screen via Settings button first (present in both narrow and wide layouts), then falls back to "Zajel" title (narrow layout only)
+- Dismisses onboarding via multiple strategies (exact title, regex, button text)
 
 ### iOS (`IosAppHelper`)
 
@@ -244,3 +243,46 @@ On Android E2E failure, the following artifacts are collected:
 - **coturn logs**: `coturn.log`
 
 All artifacts are uploaded as `e2e-test-artifacts` with 3-day retention.
+
+---
+
+## Admin Dashboard Playwright E2E Tests
+
+In addition to the app-level E2E tests described above, the admin dashboard (`packages/admin-cf/`) has its own Playwright E2E test suite at `packages/admin-cf/tests/e2e-playwright/`. These tests validate the admin web UI and API endpoints using Chromium.
+
+### Quick Start
+
+```bash
+cd packages/admin-cf
+
+# Run against local wrangler dev server
+npm run test:playwright
+
+# Run against QA environment
+npm run test:playwright:qa
+```
+
+### Test Suite Overview
+
+The suite contains 85 tests across 12 spec files:
+
+| Spec | Description |
+|------|-------------|
+| `auth.spec.ts` | Login form, invalid credentials, session persistence, logout |
+| `navigation.spec.ts` | All 9 tabs render, hash-based routing, tab restore from URL |
+| `servers-tab.spec.ts` | VPS server list, health indicators |
+| `users-tab.spec.ts` | User list, role badges, management UI |
+| `errors-tab.spec.ts` | Error list, category filtering, severity, time ranges |
+| `metrics-tab.spec.ts` | App performance metrics (startup time, frame rate, memory) |
+| `active-clients-tab.spec.ts` | Active client counts, platform/version breakdown |
+| `server-health-tab.spec.ts` | Server health, CPU/memory, connections, log severity |
+| `security-tab.spec.ts` | Security events, rate limits, auth logs, anomalies |
+| `ai-issues-tab.spec.ts` | AI-generated issues, GitHub integration |
+| `notifications-tab.spec.ts` | Notification list, types, mark-as-read, alert rules |
+| `api-smoke.spec.ts` | Health, auth verify, server list, error summary, metrics APIs |
+
+### Authentication Strategy
+
+Tests use `addInitScript()` to inject the JWT token into `localStorage` before page JavaScript runs, avoiding the login rate limiter (5 requests/min/IP). A global setup phase authenticates once and caches the token to disk for all tests.
+
+For full details, see [Admin Dashboard > Playwright E2E Tests](Admin-Dashboard#playwright-e2e-tests).

@@ -4,6 +4,13 @@ A comprehensive list of all features in the Zajel project, organized by package 
 
 ---
 
+## App -- Shared Widgets
+
+- **Reusable Message List** -- Generic `MessageListView<T>` widget used by Chat, Groups, and Channels screens. Provides reversed ListView (newest at bottom), smart auto-scroll with "New messages" indicator when reading history, load-more pagination on scroll-to-top, and UTC-aware date dividers
+- **Compose Bar** -- Shared text input bar with send button used across messaging screens
+
+---
+
 ## App -- Chat
 
 - **Chat Screen** -- Encrypted messaging interface for peer-to-peer communication
@@ -51,6 +58,8 @@ A comprehensive list of all features in the Zajel project, organized by package 
 - **RTMP Ingest** -- Protocol adapter converting RTMP/FLV frames to live stream frames
 - **Routing Hash Service** -- Rotating HMAC-derived hashes for DHT lookup and censorship resistance
 - **Background Sync** -- Periodic background sync using Android WorkManager / iOS BGAppRefresh
+- **Channel Message Pagination** -- `ChannelMessagesNotifier` loads the 50 most recent sequences on open and fetches older pages via `getChunksForLatestSequences()` when the user scrolls to the top
+- **UTC Timestamps** -- All channel message timestamps stored in UTC and displayed in local time
 - **Responsive Layout** -- Channel list sidebar on wide screens, split-view detail on large displays
 
 ---
@@ -70,6 +79,8 @@ A comprehensive list of all features in the Zajel project, organized by package 
 - **Group Invitation** -- Send/receive group invitations over existing 1:1 P2P channels
 - **Group Message Relay** -- Route encrypted group messages over 1:1 connections
 - **Group Connection Service** -- Mesh WebRTC data channel management for full N*(N-1)/2 connections
+- **Group Message Pagination** -- `GroupMessagesNotifier` loads the 100 most recent messages on open and fetches older pages via `getLatestMessages(offset:)` when the user scrolls to the top
+- **UTC Timestamps** -- All group message timestamps stored in UTC and displayed in local time
 - **Bounded Group Storage** -- Group message history capped at 5,000 messages per group with oldest-first eviction
 
 ---
@@ -112,6 +123,30 @@ A comprehensive list of all features in the Zajel project, organized by package 
 - **Contact Management** -- Alias editing, block/unblock, permanent removal
 - **Home Screen** -- Peer list split into online/offline groups, connection status, action buttons
 - **Responsive Layout** -- 720px breakpoint: sidebar (320px) + chat split-view on wide screens
+
+---
+
+## App -- Desktop Auto-Updater
+
+- **Package Format Detection** -- Detects MSIX (Windows), Mac App Store, Snap, Flatpak, AppImage, and loose installs at startup; disables in-app updater for store-managed formats and redirects users to the appropriate store
+- **GitHub Releases API Client** -- Queries GitHub Releases API with ETag-based conditional requests (304 Not Modified) and 1-hour in-memory cache; tracks rate-limit headers and enforces the limit without issuing redundant requests
+- **Version Comparison** -- Semver comparison strips leading `v`, pre-release suffixes, and build metadata; returns signed integer for sorting semantics
+- **Background Download** -- Streams release artifacts over HTTPS to a staging directory; supports resumable downloads via HTTP Range requests and stored ETags; cancellable via CancellationToken
+- **SHA-256 Verification** -- Streams the downloaded artifact through chunked SHA-256 hashing; rejects artifacts with missing or mismatched checksums
+- **Archive Extraction** -- Extracts ZIP (Windows), tar.gz (Linux), and DMG (macOS) archives using native platform tools (tar, unzip, hdiutil)
+- **Update State Machine** -- Coordinates the full update lifecycle across seven states: idle, checking, downloading (with progress), verifying, ready, launchingUpdater, failed
+- **Staging Cleanup** -- Deletes stale staging directories for superseded versions and orphaned partial files older than seven days on app start
+- **Go Updater Binary** -- External Go binary that waits for the app to exit, backs up the installation, replaces files, and relaunches the new version; cross-compiled for Windows (amd64), macOS (amd64 + arm64), and Linux (amd64)
+- **Manifest IPC Protocol** -- JSON manifest written by the Dart app and read by the Go binary; carries all paths, the app PID, version strings, checksum, and platform; both sides validate independently
+- **Updater Self-Update** -- Each release artifact includes the new updater binary; the Dart app copies it to the external updater directory before launching, ensuring the updater is always from the latest release
+- **Layer-1 Rollback (Backup/Restore)** -- Go updater copies the installation directory to a backup before touching any files; restores from backup if file replacement fails or the new app fails to launch
+- **Layer-2 Rollback (Crash Counter)** -- App-side `UpdateRollbackService` increments a SharedPreferences counter on each startup when an update result file shows `pending_verification`; triggers rollback via the Go binary after two consecutive failed launch attempts
+- **Layer-3 Rollback (Power-Loss Lock File)** -- Go updater writes `update-in-progress.lock` before replacing files and deletes it on success; Dart detects a stale lock file on the next startup and triggers rollback mode
+- **Idle Detection** -- Three-signal idle model: 5-minute pointer/keyboard inactivity threshold, no active VoIP call, no active file transfer; 10-second grace period before auto-install proceeds
+- **Auto-Install** -- User-configurable opt-in (default off); when enabled, applies a verified update silently when the idle conditions are met
+- **Update Settings Section** -- Desktop-only Settings > Updates section showing current version, last check timestamp, available version with release notes, and Check Now / Retry buttons; adapts display to store-managed installs
+- **Update Ready Banner** -- Non-intrusive banner at the top of the content area when an update is downloaded and verified; includes Install and Dismiss actions; `UpdateReadyDot` provides a smaller badge variant
+- **Update Progress Indicator** -- Inline progress display for force-update flows: linear bar during download, spinner during verification, installing state, and retry-capable error state
 
 ---
 
@@ -206,8 +241,36 @@ A comprehensive list of all features in the Zajel project, organized by package 
 - **Server Identity** -- Ed25519 keypair generation, persistent storage, and cryptographic operations (signing, verification) for server authentication
 - **Admin Dashboard** -- Web-based dashboard providing real-time server metrics, federation topology visualization, and admin controls. Authenticated via shared JWT with CF Workers. Includes REST API endpoints and WebSocket streaming for live metric updates
 - **Metrics Collector** -- Rolling window aggregation of server metrics (connected clients, relay count, federation status, message throughput) with historical data retention
+- **Server Metrics Push** -- Periodic push of server metrics (connections, entropy, federation, message rate, system, gossip latency) to the diagnostics worker for centralized monitoring
 - **SQLite Storage** -- Persistent storage using better-sqlite3 for rendezvous data, relay entries, membership state, and chunk cache
 - **Secure Logger** -- Structured logging with automatic redaction of sensitive data (pairing codes, IP addresses, server IDs) in production per OWASP guidelines
+
+---
+
+## Diagnostics Worker (packages/diagnostics-cf)
+
+- **Diagnostic Report Submission** -- POST endpoint accepting crash reports, error reports, performance metrics, and network metrics from Flutter client apps. Validates payload schema, applies rate limiting, stores raw JSON in R2, and aggregates metrics into D1 (hourly buckets)
+- **Client Heartbeat** -- POST endpoint for anonymous active client counting. Tracks session hash, platform, version, connection type, and region. Rate-limited to one heartbeat per session per 5 minutes via D1 last_seen check
+- **Server Metrics Push** -- POST endpoint for VPS servers to push periodic metrics snapshots (connections, entropy, federation, message rate, system metrics, SWIM gossip latency). Authenticated via shared secret Bearer token. Automatically cleans up rows older than 7 days
+- **Two-Layer Rate Limiting** -- Global DDoS protection via native Cloudflare Rate Limiting binding (167/60s), plus per-session rate limiting via KV (10 reports/hour/session). Both fail open for availability
+- **D1 Aggregation** -- Atomic UPSERT operations for error counting, performance percentile approximation (weighted average), and network success/failure tallying. All aggregation runs in background via waitUntil
+- **R2 Raw Storage** -- Date-partitioned storage of raw diagnostic report JSON for later analysis. Path format: `diagnostics/{YYYY}/{MM}/{DD}/{HH}/{sessionHash}_{timestamp}.json`
+- **KV Dashboard Counters** -- Best-effort eventually consistent counters for active clients by platform, version, and connection type (15-minute TTL)
+
+## Admin Dashboard (packages/admin-cf)
+
+- **Error Summary List** -- Aggregated error list with category filtering, time ranges (1h/24h/7d), severity classification (critical/high/medium/low), and rate change calculation against the previous period
+- **Error Trends Chart** -- Time-bucketed error counts grouped by category for chart rendering, with deployment markers derived from first-seen version timestamps. Bucket granularity adapts to range (1min/1h/6h)
+- **Error Detail View** -- Drill-down for a specific error signature showing version and platform distribution, occurrence timeline, sample message, and stack trace
+- **Regression Detection** -- Compares error rates across the two most recent app versions with configurable time windows (6h/24h/48h) and rate multiplier threshold (default 3.0x). New errors with 10+ occurrences are flagged
+- **App Performance Metrics** -- Startup time, frame rate, and memory usage percentiles (p50/p95/p99) across platforms and versions. Color-coded health classification (green/yellow/red)
+- **Network Success Rates** -- Signaling connect and WebRTC establish success rates, relay vs. direct P2P distribution, average latency, time-bucketed trends, and per-platform breakdown
+- **Server Metrics Overview** -- Latest metrics for all VPS servers with health status (healthy/degraded/offline), aggregate totals, CPU, memory, connections, message throughput
+- **Server Metrics Detail** -- Historical time-series for a specific server (CPU, memory, connections, message rate, federation members) with configurable range
+- **Federation Health** -- SWIM gossip latency (p50/p95/p99), node availability (alive/suspect/failed), sync completeness, per-server federation view, and availability history timeline. Health classified as healthy/degraded/critical
+- **Inline HTML Dashboard** -- Vanilla JavaScript SPA served inline from the worker. No external dependencies or chart libraries -- uses inline SVG for data visualization
+- **JWT Authentication** -- HMAC-SHA256 JWT via Authorization header or HttpOnly cookie. Two roles: admin (read-only) and super-admin (user management)
+- **Admin User Management** -- Durable Object-backed user store with PBKDF2 password hashing, create/delete operations, login rate limiting (5/min/IP)
 
 ---
 
@@ -223,3 +286,15 @@ A comprehensive list of all features in the Zajel project, organized by package 
 - **Safe Rendering** -- Mermaid diagrams rendered with strict security level; wiki content sanitized against XSS injection
 - **Input Validation** -- Wiki slug parameters validated to prevent injection; GitHub API responses validated before use; download URLs domain-validated
 - **Error Boundaries** -- Wiki rendering wrapped in error boundaries to prevent crash-based information leaks
+
+---
+
+## Feature Flags (Planned)
+
+- **Compile-Time Feature Flags** -- `FeatureFlags` class using `bool.fromEnvironment()` with `const` values for tree-shaking; disabled features are eliminated from the binary at compile time
+- **GitHub Variables Integration** -- Feature flags (`FEATURE_CHANNELS`, `FEATURE_GROUPS`, `FEATURE_VOICE_CALLS`, `FEATURE_FILE_TRANSFER`, `FEATURE_DEVICE_LINK`, `FEATURE_AUTO_UPDATE`, `FEATURE_DIAGNOSTICS`) controlled via GitHub repository variables and injected via `--dart-define`
+- **Default Enabled** -- All features default to `true`; flags are used to selectively **disable** features rather than gate them behind opt-in
+- **Three-Layer Gating** -- UI gating (hide tabs/buttons), service gating (skip initialization), and protocol gating (do not register handlers) for each feature
+- **Per-Environment Control** -- GitHub supports environment-scoped variables, allowing different flag values for QA (all enabled) vs production (disable unstable features)
+
+See `docs/plans/11-feature-flags.md` for the full implementation plan.

@@ -11,6 +11,7 @@ This page covers building, testing, and deploying all Zajel packages.
 | Node.js | 20.0.0 | Server, website, web client, integration tests |
 | Flutter | 3.x | Mobile and desktop app |
 | Dart | (bundled with Flutter) | App development |
+| Go | 1.22 | Desktop auto-updater binary |
 | npm | (bundled with Node.js) | Package management |
 | Wrangler | Latest | Cloudflare Workers deployment |
 
@@ -67,6 +68,36 @@ flutter test test/path/to/test_file.dart
 flutter test --coverage
 ```
 
+### Desktop Auto-Updater Binary
+
+The Go updater binary must be built and bundled inside each desktop release artifact. The CI pipeline cross-compiles all four variants from a single Linux runner, but you can build locally for your current platform:
+
+```bash
+cd packages/app/updater
+
+# Build for the current platform
+go build -o zajel-updater .
+
+# Cross-compile for all desktop platforms (from any OS with Go installed)
+GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -o zajel-updater.exe .
+GOOS=darwin  GOARCH=amd64 go build -ldflags="-s -w" -o zajel-updater-macos-x64 .
+GOOS=darwin  GOARCH=arm64 go build -ldflags="-s -w" -o zajel-updater-macos-arm64 .
+GOOS=linux   GOARCH=amd64 go build -ldflags="-s -w" -o zajel-updater-linux .
+
+# Run Go tests
+go test ./...
+```
+
+The binary must be placed inside the release archive so the Dart app can find it in the staging directory. Expected locations inside each archive:
+
+| Archive | Binary path inside archive |
+|---------|---------------------------|
+| `zajel-<version>-windows.zip` | `zajel-updater.exe` or `updater/zajel-updater.exe` |
+| `zajel-<version>-macos.dmg` | `zajel-updater` or `updater/zajel-updater` |
+| `zajel-<version>-linux.tar.gz` | `zajel-updater` or `updater/zajel-updater` |
+
+`UpdaterLauncher.deployUpdater()` searches both the root of the staging directory and a `updater/` subdirectory.
+
 ### Release Builds
 
 ```bash
@@ -109,6 +140,16 @@ flutter run \
 | `SIGNALING_URL` | WebSocket URL for signaling server |
 | `BUILD_TOKEN` | Signed build token for attestation |
 | `E2E_TEST` | Enable auto-pairing behavior for E2E tests |
+| `VERSION` | App version string (e.g., `1.6.0`); sets `Environment.version` |
+| `FEATURE_CHANNELS` | Enable/disable channels (default `true`) |
+| `FEATURE_GROUPS` | Enable/disable groups (default `true`) |
+| `FEATURE_VOICE_CALLS` | Enable/disable VoIP (default `true`) |
+| `FEATURE_FILE_TRANSFER` | Enable/disable file sharing (default `true`) |
+| `FEATURE_DEVICE_LINK` | Enable/disable device linking (default `true`) |
+| `FEATURE_AUTO_UPDATE` | Enable/disable desktop auto-updater (default `true`) |
+| `FEATURE_DIAGNOSTICS` | Enable/disable diagnostics (default `true`) |
+
+Feature flags are compile-time constants. Setting any to `false` via `--dart-define` causes Dart's tree-shaking to eliminate the disabled feature's code from the binary. See [Feature Reference > Feature Flags](Feature-Reference#feature-flags-planned) for details.
 
 ---
 
@@ -172,6 +213,109 @@ npx wrangler deploy --env qa
 |-------------|--------|--------|
 | Production | `signal.zajel.hamzalabs.dev` | Default bindings |
 | QA | `signal.zajel.qa.hamzalabs.dev` | Separate Durable Object namespaces |
+
+---
+
+## Diagnostics Worker (`packages/diagnostics-cf`)
+
+### Development
+
+```bash
+cd packages/diagnostics-cf
+npx wrangler dev
+```
+
+### Testing
+
+```bash
+cd packages/diagnostics-cf
+npm test
+```
+
+### Deployment
+
+```bash
+cd packages/diagnostics-cf
+
+# Deploy to production
+npx wrangler deploy
+
+# Deploy to QA
+npx wrangler deploy --env qa
+
+# Apply D1 migrations
+npx wrangler d1 migrations apply zajel-diagnostics
+
+# Set server metrics secret
+npx wrangler secret put SERVER_METRICS_SECRET
+```
+
+### Configuration (`wrangler.jsonc`)
+
+```jsonc
+{
+  "name": "zajel-diagnostics",
+  "main": "src/index.ts",
+  "d1_databases": [{ "binding": "DB", "database_name": "zajel-diagnostics" }],
+  "r2_buckets": [{ "binding": "REPORTS_BUCKET", "bucket_name": "zajel-diagnostics" }],
+  "kv_namespaces": [{ "binding": "RATE_LIMIT_KV" }],
+  "ratelimits": [{ "name": "GLOBAL_RATE_LIMITER", "simple": { "limit": 167, "period": 60 } }]
+}
+```
+
+### Environments
+
+| Environment | Worker Name | D1 Database |
+|-------------|------------|-------------|
+| Production | `zajel-diagnostics` | `zajel-diagnostics` |
+| QA | `zajel-diagnostics-qa` | `zajel-diagnostics-qa` |
+
+---
+
+## Admin Dashboard Worker (`packages/admin-cf`)
+
+### Development
+
+```bash
+cd packages/admin-cf
+npx wrangler dev
+```
+
+### Deployment
+
+```bash
+cd packages/admin-cf
+
+# Deploy to production
+npx wrangler deploy
+
+# Deploy to QA
+npx wrangler deploy --env qa
+
+# Set JWT secret
+npx wrangler secret put ZAJEL_ADMIN_JWT_SECRET
+```
+
+### Configuration (`wrangler.jsonc`)
+
+```jsonc
+{
+  "name": "zajel-admin",
+  "main": "src/index.ts",
+  "durable_objects": {
+    "bindings": [{ "name": "ADMIN_USERS", "class_name": "AdminUsersDO" }]
+  },
+  "services": [{ "binding": "BOOTSTRAP_SERVICE", "service": "zajel-signaling" }],
+  "d1_databases": [{ "binding": "DIAGNOSTICS_DB", "database_name": "zajel-diagnostics" }]
+}
+```
+
+### Environments
+
+| Environment | Domain | Service Binding |
+|-------------|--------|----------------|
+| Production | `admin.zajel.hamzalabs.dev` | `zajel-signaling` |
+| QA | `admin.zajel.qa.hamzalabs.dev` | `zajel-signaling-qa` |
 
 ---
 
@@ -294,12 +438,14 @@ pytest
 The CI pipeline performs:
 
 1. **Lint**: Dart format check, lint rules
-2. **Unit tests**: Flutter app tests, server tests
+2. **Unit tests**: Flutter app tests, server tests, Go updater tests (`go test ./...`)
 3. **Integration tests**: Web-to-web, pairing flows
 4. **E2E tests**: Full app flow with headless client
-5. **Build**: Release builds for all platforms
-6. **Attestation**: Upload reference binaries for attestation verification
-7. **Deploy**: Server to Cloudflare Workers, website to Cloudflare Pages
+5. **Build updater**: Cross-compile Go binary for Windows/macOS x64/macOS arm64/Linux from a single ubuntu-latest runner
+6. **Build**: Release builds for all platforms (each bundles the updater binary)
+7. **Checksums**: Generate `checksums.txt` with SHA-256 hashes for all release artifacts (both pre-release and production)
+8. **Attestation**: Upload reference binaries for attestation verification
+9. **Deploy**: Server to Cloudflare Workers, website to Cloudflare Pages
 
 ### Key CI Principles
 

@@ -114,6 +114,76 @@ A developer reference mapping features to their implementation locations. All pa
 
 ---
 
+## App -- Shared Widgets
+
+| Feature | Location |
+|---------|----------|
+| Reusable Message List (reversed, paginated, auto-scroll, date dividers) | `packages/app/lib/shared/widgets/message_list_view.dart` |
+| Compose Bar | `packages/app/lib/shared/widgets/compose_bar.dart` |
+
+---
+
+## App -- Desktop Auto-Updater Feature
+
+### Dart -- Models
+
+| Feature | Location |
+|---------|----------|
+| Update status enum + state record | `packages/app/lib/features/updater/models/update_state.dart` |
+| Manifest model (Dart side of IPC) | `packages/app/lib/features/updater/models/update_manifest.dart` |
+| Update result model (written by Go) | `packages/app/lib/features/updater/models/update_result.dart` |
+| GitHub release + asset models | `packages/app/lib/features/updater/models/github_release.dart` |
+| Update check result (sealed) | `packages/app/lib/features/updater/models/update_check_result.dart` |
+| Backward-compatible artifact re-export | `packages/app/lib/features/updater/models/update_artifact.dart` |
+
+### Dart -- Services
+
+| Feature | Location |
+|---------|----------|
+| GitHub Releases API client (ETag caching, rate limit) | `packages/app/lib/features/updater/services/github_release_service.dart` |
+| Chunked HTTPS download, resumption, SHA-256 verify, extraction | `packages/app/lib/features/updater/services/update_download_service.dart` |
+| Update lifecycle state machine | `packages/app/lib/features/updater/services/update_orchestrator.dart` |
+| Package format detector (MSIX/MAS/Snap/Flatpak/AppImage/loose) | `packages/app/lib/features/updater/services/update_package_detector.dart` |
+| Manifest writer + Go binary launcher + rollback launcher | `packages/app/lib/features/updater/services/updater_launcher.dart` |
+| Crash counter + rollback trigger | `packages/app/lib/features/updater/services/update_rollback_service.dart` |
+| Idle timer + grace period | `packages/app/lib/features/updater/services/idle_detector.dart` |
+| Auto-install coordinator (idle + call + transfer checks) | `packages/app/lib/features/updater/services/auto_update_service.dart` |
+
+### Dart -- Providers
+
+| Feature | Location |
+|---------|----------|
+| Core update Riverpod providers | `packages/app/lib/features/updater/providers/update_providers.dart` |
+| Auto-install + background-download preferences | `packages/app/lib/features/updater/providers/auto_update_providers.dart` |
+
+### Dart -- Widgets
+
+| Feature | Location |
+|---------|----------|
+| Settings > Updates section | `packages/app/lib/features/updater/widgets/update_settings_section.dart` |
+| Update-ready banner + dot badge | `packages/app/lib/features/updater/widgets/update_ready_banner.dart` |
+| Download/verify/install progress widget | `packages/app/lib/features/updater/widgets/update_progress_indicator.dart` |
+| Auto-install toggle widget | `packages/app/lib/features/updater/widgets/auto_update_settings.dart` |
+
+### Go Updater Binary
+
+| Feature | Location |
+|---------|----------|
+| Entry point, update sequence, rollback sequence | `packages/app/updater/main.go` |
+| Manifest struct, ParseManifest, path validation | `packages/app/updater/manifest.go` |
+| WaitForExit, LaunchApp, detachProcess | `packages/app/updater/process.go` |
+| CreateBackup, ReplaceFiles, Rollback, lock file, symlink escape detection | `packages/app/updater/fileops.go` |
+| UpdateResult struct, WriteResult | `packages/app/updater/result.go` |
+| Windows: WaitForSingleObject, retry copy, TerminateProcess | `packages/app/updater/platform_windows.go` |
+| macOS: kill(0), SIGTERM, quarantine clearing | `packages/app/updater/platform_darwin.go` |
+| Linux: /proc/<pid>/comm, chmod +x shared objects | `packages/app/updater/platform_linux.go` |
+| File operation unit tests | `packages/app/updater/fileops_test.go` |
+| Manifest parse and validate tests | `packages/app/updater/manifest_test.go` |
+| Process wait logic tests | `packages/app/updater/process_test.go` |
+| Integration-level update/rollback sequence tests | `packages/app/updater/main_test.go` |
+
+---
+
 ## App -- Chat Feature
 
 | Feature | Location |
@@ -141,7 +211,7 @@ A developer reference mapping features to their implementation locations. All pa
 | Chunk Model + Payload | `packages/app/lib/features/channels/models/chunk.dart` |
 | Upstream Message Model | `packages/app/lib/features/channels/models/upstream_message.dart` |
 | Live Stream Model | `packages/app/lib/features/channels/models/live_stream.dart` |
-| Channel Providers (Riverpod) | `packages/app/lib/features/channels/providers/channel_providers.dart` |
+| Channel Providers (Riverpod, ChannelMessagesNotifier with pagination) | `packages/app/lib/features/channels/providers/channel_providers.dart` |
 | Channels Main Screen (responsive) | `packages/app/lib/features/channels/channels_main_screen.dart` |
 | Channels List Screen | `packages/app/lib/features/channels/channels_list_screen.dart` |
 | Channel Detail Screen | `packages/app/lib/features/channels/channel_detail_screen.dart` |
@@ -160,7 +230,7 @@ A developer reference mapping features to their implementation locations. All pa
 | Group Model + GroupMember | `packages/app/lib/features/groups/models/group.dart` |
 | Group Message Model | `packages/app/lib/features/groups/models/group_message.dart` |
 | Vector Clock | `packages/app/lib/features/groups/models/vector_clock.dart` |
-| Group Providers (Riverpod) | `packages/app/lib/features/groups/providers/group_providers.dart` |
+| Group Providers (Riverpod, GroupMessagesNotifier with pagination) | `packages/app/lib/features/groups/providers/group_providers.dart` |
 | Groups List Screen | `packages/app/lib/features/groups/groups_list_screen.dart` |
 | Group Detail Screen | `packages/app/lib/features/groups/group_detail_screen.dart` |
 
@@ -219,6 +289,53 @@ A developer reference mapping features to their implementation locations. All pa
 | Rendezvous Registry Tests | `packages/server/src/__tests__/rendezvous-registry.test.js` |
 | Chunk Index Tests | `packages/server/src/__tests__/chunk-index.test.js` |
 | Chunk Handler Tests | `packages/server/src/__tests__/websocket-handler-chunks.test.js` |
+
+---
+
+## Server -- Diagnostics Worker (packages/diagnostics-cf)
+
+| Feature | Location |
+|---------|----------|
+| Worker Entry Point (routing, CORS, rate limit) | `packages/diagnostics-cf/src/index.ts` |
+| Type Definitions (Env, report, metrics, heartbeat) | `packages/diagnostics-cf/src/types.ts` |
+| Report Handler (POST /diagnostics/report) | `packages/diagnostics-cf/src/handlers/report.ts` |
+| Heartbeat Handler (POST /diagnostics/heartbeat) | `packages/diagnostics-cf/src/handlers/heartbeat.ts` |
+| Server Metrics Push Handler (POST /diagnostics/server-metrics) | `packages/diagnostics-cf/src/handlers/server-push.ts` |
+| Health Check Handler (GET /diagnostics/health) | `packages/diagnostics-cf/src/handlers/health.ts` |
+| D1 Aggregation (error, performance, network, heartbeat) | `packages/diagnostics-cf/src/aggregation.ts` |
+| Rate Limiting (global + per-session) | `packages/diagnostics-cf/src/rate-limit.ts` |
+| Report Validation (schema validation) | `packages/diagnostics-cf/src/validation.ts` |
+| R2 Storage (raw report storage) | `packages/diagnostics-cf/src/storage.ts` |
+| KV Counters (dashboard fast reads) | `packages/diagnostics-cf/src/counters.ts` |
+| CORS Headers | `packages/diagnostics-cf/src/cors.ts` |
+| D1 Schema Reference | `packages/diagnostics-cf/src/schema.sql` |
+| Wrangler Config | `packages/diagnostics-cf/wrangler.jsonc` |
+
+### Diagnostics D1 Migrations
+
+| Migration | Location |
+|-----------|----------|
+| Initial schema (error, performance, network, heartbeat tables) | `packages/diagnostics-cf/migrations/0001_initial_schema.sql` |
+| Server metrics table | `packages/diagnostics-cf/migrations/0002_server_metrics.sql` |
+| Gossip latency columns | `packages/diagnostics-cf/migrations/0003_gossip_latency.sql` |
+
+---
+
+## Server -- Admin Dashboard (packages/admin-cf)
+
+| Feature | Location |
+|---------|----------|
+| Worker Entry Point (routing, dashboard HTML, CORS) | `packages/admin-cf/src/index.ts` |
+| Type Definitions (Env, responses, metrics types) | `packages/admin-cf/src/types.ts` |
+| Admin Users Durable Object (user management, login) | `packages/admin-cf/src/admin-users-do.ts` |
+| JWT Crypto (sign, verify) | `packages/admin-cf/src/crypto.ts` |
+| Route Exports | `packages/admin-cf/src/routes/index.ts` |
+| Auth Handlers (login, logout, verify, middleware) | `packages/admin-cf/src/routes/auth.ts` |
+| User Handlers (list, create, delete) | `packages/admin-cf/src/routes/users.ts` |
+| Server Handlers (list VPS servers via bootstrap) | `packages/admin-cf/src/routes/servers.ts` |
+| Error Dashboard Handlers (list, trends, detail, regressions) | `packages/admin-cf/src/routes/errors.ts` |
+| Metrics Handlers (app, network, server, server detail, federation) | `packages/admin-cf/src/routes/metrics.ts` |
+| Wrangler Config | `packages/admin-cf/wrangler.jsonc` |
 
 ---
 
